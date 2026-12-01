@@ -286,7 +286,11 @@ private fun StreamMarkdownContent(
             val document = if (!eligible && snapshot.error == null) fallback.parse(renderText)
                 else currentReady?.second ?: displayed[0] ?: emptyStreamingDocument()
             val publishedVersion = if (!eligible && snapshot.error == null) request.version else currentReady?.first?.version ?: 0
-            CompositionLocalProvider(LocalStreamingMarkdownDocument provides document) {
+            CompositionLocalProvider(
+                LocalStreamingMarkdownDocument provides document,
+                LocalMarkdownStreamingTailShimmer provides
+                    (LocalMarkdownStreamingTailShimmer.current && !snapshot.complete && activeError == null),
+            ) {
                 SmoothMarkdown(document.source, modifier, onLinkClick, onImageClick, enableHtml,
                     codeBlockOptions = codeBlockOptions, codeBlockBuilder = codeBlockBuilder,
                     onCodeCopied = onCodeCopied, styleSheet = styleSheet, plugins = plugins,

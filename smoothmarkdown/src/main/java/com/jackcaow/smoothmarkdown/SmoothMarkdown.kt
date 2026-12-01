@@ -250,6 +250,8 @@ fun SmoothMarkdown(
     else parseMarkdown(markdown, plugins, enableCache = false, enableHtml = enableHtml)
     val sourceOrderMap = remember(document) { readerSelectionSourceOrder(document) }
     val blocks = remember(document) { document.children().toList() }
+    val tailText = if (streamingDocument != null && LocalMarkdownStreamingTailShimmer.current)
+        streamingTailText(blocks.lastOrNull()) else null
     val selectionGroups = remember(blocks, selectable, selectableAsSingleRegion, codeBlockBuilder, builderRegistry, builderVersion, plugins, pluginVersion) {
         groupSelectableBlocks(
             blocks,
@@ -288,6 +290,7 @@ fun SmoothMarkdown(
     }
     CompositionLocalProvider(
         LocalReaderSelectionSourceOrder provides sourceOrderMap,
+        LocalStreamingTailText provides tailText,
         LocalMarkdownResources provides resourceOptions,
         LocalMarkdownStrings provides strings,
         LocalCodeBlockOptions provides (codeBlockOptions ?: if (useEnhancedComponents) CodeBlockOptions() else CodeBlockOptions(
@@ -606,6 +609,7 @@ private fun MarkdownBlockContent(node: Node, onLinkClick: (String) -> Unit, onIm
         }
         return
     }
+    val shimmer = LocalStreamingTailText.current === node
     when (node) {
         is Heading -> {
             val baseStyle = sheet.headingStyles?.get(node.level - 1) ?: MaterialTheme.typography.headlineMedium.copy(
@@ -619,6 +623,7 @@ private fun MarkdownBlockContent(node: Node, onLinkClick: (String) -> Unit, onIm
                     inlineRender(node, enableHtml, sheet, plugins, LocalMarkdownBuilders.current),
                     resolvedStyle, onLinkClick, onImageClick, textAlign,
                     modifier = Modifier.semantics { heading() },
+                    shimmer = shimmer,
                 )
             } else {
                 val tokens = sheet.designTokens.heading
@@ -650,6 +655,7 @@ private fun MarkdownBlockContent(node: Node, onLinkClick: (String) -> Unit, onIm
                             textAlign,
                             bottomPadding = 0.dp,
                             modifier = Modifier.semantics { heading() },
+                            shimmer = shimmer,
                         )
                     }
                 }
@@ -688,7 +694,11 @@ private fun MarkdownBlockContent(node: Node, onLinkClick: (String) -> Unit, onIm
                     SafeHtml.ImageSpec(sole.destination, sole.plainText(), sole.title, null, null), onImageClick,
                 )
                 htmlImage != null -> MarkdownImage(htmlImage, onImageClick)
-                else -> MarkdownInlineText(inlineRender(node, enableHtml, sheet, plugins, LocalMarkdownBuilders.current), sheet.paragraphStyle ?: MaterialTheme.typography.bodyLarge, onLinkClick, onImageClick, textAlign)
+                else -> MarkdownInlineText(
+                    inlineRender(node, enableHtml, sheet, plugins, LocalMarkdownBuilders.current),
+                    sheet.paragraphStyle ?: MaterialTheme.typography.bodyLarge,
+                    onLinkClick, onImageClick, textAlign, shimmer = shimmer,
+                )
             }
         }
         is FencedCodeBlock -> EnhancedCodeBlock(node.literal, node.info)
@@ -894,13 +904,13 @@ private fun MarkdownDetails(
 }
 
 @Composable
-private fun MarkdownText(text: AnnotatedString, style: androidx.compose.ui.text.TextStyle, onLinkClick: (String) -> Unit, textAlign: TextAlign? = null, bottomPadding: androidx.compose.ui.unit.Dp? = null, modifier: Modifier = Modifier, onPlainTextTap: (() -> Unit)? = null) {
-    if (LocalReaderSelectionState.current != null) DisableSelection { MarkdownTextContent(text, style, onLinkClick, textAlign, bottomPadding, modifier, onPlainTextTap) }
-    else MarkdownTextContent(text, style, onLinkClick, textAlign, bottomPadding, modifier, onPlainTextTap)
+private fun MarkdownText(text: AnnotatedString, style: androidx.compose.ui.text.TextStyle, onLinkClick: (String) -> Unit, textAlign: TextAlign? = null, bottomPadding: androidx.compose.ui.unit.Dp? = null, modifier: Modifier = Modifier, onPlainTextTap: (() -> Unit)? = null, shimmer: Boolean = false) {
+    if (LocalReaderSelectionState.current != null) DisableSelection { MarkdownTextContent(text, style, onLinkClick, textAlign, bottomPadding, modifier, onPlainTextTap, shimmer) }
+    else MarkdownTextContent(text, style, onLinkClick, textAlign, bottomPadding, modifier, onPlainTextTap, shimmer)
 }
 
 @Composable
-private fun MarkdownTextContent(text: AnnotatedString, style: androidx.compose.ui.text.TextStyle, onLinkClick: (String) -> Unit, textAlign: TextAlign? = null, bottomPadding: androidx.compose.ui.unit.Dp? = null, modifier: Modifier = Modifier, onPlainTextTap: (() -> Unit)? = null) {
+private fun MarkdownTextContent(text: AnnotatedString, style: androidx.compose.ui.text.TextStyle, onLinkClick: (String) -> Unit, textAlign: TextAlign? = null, bottomPadding: androidx.compose.ui.unit.Dp? = null, modifier: Modifier = Modifier, onPlainTextTap: (() -> Unit)? = null, shimmer: Boolean = false) {
     val sheet = LocalMarkdownStyleSheet.current
     val strings = LocalMarkdownStrings.current
     val onMentionClick = LocalOnMentionClick.current
@@ -950,6 +960,7 @@ private fun MarkdownTextContent(text: AnnotatedString, style: androidx.compose.u
     val selectionHighlight = readerSelectionHighlight(selectionKey)
     val base = Modifier.fillMaxWidth().padding(bottom = bottomPadding ?: sheet.blockSpacing).then(modifier)
         .then(enhancedLinkDecoration(text, layout)).then(tracking).then(selectionHighlight)
+        .then(streamingTailShimmer(shimmer, foreground) { layout.value })
     Text(
         text = text,
         style = style.copy(color = foreground, textAlign = textAlign ?: style.textAlign),
@@ -993,9 +1004,10 @@ private fun MarkdownInlineText(
     interactive: Boolean = true,
     modifier: Modifier = Modifier,
     onPlainTextTap: (() -> Unit)? = null,
+    shimmer: Boolean = false,
 ) {
-    if (LocalReaderSelectionState.current != null) DisableSelection { MarkdownInlineTextContent(render, style, onLinkClick, onImageClick, textAlign, bottomPadding, interactive, modifier, onPlainTextTap) }
-    else MarkdownInlineTextContent(render, style, onLinkClick, onImageClick, textAlign, bottomPadding, interactive, modifier, onPlainTextTap)
+    if (LocalReaderSelectionState.current != null) DisableSelection { MarkdownInlineTextContent(render, style, onLinkClick, onImageClick, textAlign, bottomPadding, interactive, modifier, onPlainTextTap, shimmer) }
+    else MarkdownInlineTextContent(render, style, onLinkClick, onImageClick, textAlign, bottomPadding, interactive, modifier, onPlainTextTap, shimmer)
 }
 
 @Composable
@@ -1009,6 +1021,7 @@ private fun MarkdownInlineTextContent(
     interactive: Boolean = true,
     modifier: Modifier = Modifier,
     onPlainTextTap: (() -> Unit)? = null,
+    shimmer: Boolean = false,
 ) {
     val sheet = LocalMarkdownStyleSheet.current
     val strings = LocalMarkdownStrings.current
@@ -1052,7 +1065,7 @@ private fun MarkdownInlineTextContent(
     } ?: Modifier
     val selectionHighlight = readerSelectionHighlight(selectionKey)
     if (render.images.isEmpty() && render.math.isEmpty() && render.kbds.isEmpty() && render.customWidgets.isEmpty()) {
-        if (interactive) MarkdownText(render.text, style, onLinkClick, textAlign, bottomPadding, modifier, onPlainTextTap)
+        if (interactive) MarkdownText(render.text, style, onLinkClick, textAlign, bottomPadding, modifier, onPlainTextTap, shimmer)
         else Text(
             render.text,
             style = style.copy(color = foreground, textAlign = textAlign ?: style.textAlign),
@@ -1174,6 +1187,7 @@ private fun MarkdownInlineTextContent(
                 style = style.copy(color = foreground, textAlign = textAlign ?: style.textAlign),
                 modifier = Modifier.fillMaxWidth().padding(bottom = bottomPadding ?: sheet.blockSpacing).then(modifier)
                     .then(enhancedLinkDecoration(render.text, layout)).then(tracking).then(selectionHighlight)
+                    .then(streamingTailShimmer(shimmer, foreground) { layout.value })
                     .semantics { customActions = actions }.pointerInput(render.text, onPlainTextTap, onLinkClick, onMentionClick, onHashtagClick, onWikilinkClick) {
                     detectTapGestures { position ->
                         layout.value?.getOffsetForPosition(position)?.let { offset ->

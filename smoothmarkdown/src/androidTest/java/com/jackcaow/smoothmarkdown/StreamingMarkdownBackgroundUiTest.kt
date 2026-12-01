@@ -1,15 +1,28 @@
 package com.jackcaow.smoothmarkdown
 
 import android.os.Looper
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import com.jackcaow.smoothmarkdown.ast.Node
 import com.jackcaow.smoothmarkdown.ast.Paragraph
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -111,5 +124,60 @@ class StreamingMarkdownBackgroundUiTest {
         compose.onNodeWithText("New final").assertExists()
         compose.onNodeWithText("Old source").assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf("New final"), completions) }
+    }
+
+    @Test fun shimmerDrawsOnlyTheLastWrappedLineAndStopsAtCompletion() {
+        val source = "Existing paragraph\n\nThe flowing output wraps across multiple lines."
+        val paragraph = "The flowing output wraps across multiple lines."
+        val end = CompletableDeferred<Unit>()
+        val chunks = flow { emit(source); end.await() }
+        val completed = mutableListOf<String>()
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.width(190.dp).background(Color.White)) {
+                    MarkdownStreamingTailShimmer {
+                        StreamMarkdown(chunks, throttleMillis = 0, scrollable = false,
+                            styleSheet = MarkdownStyleSheet(textColor = Color.Black), onComplete = { completed += it })
+                    }
+                }
+            }
+        }
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodes(hasText(paragraph)).fetchSemanticsNodes().isNotEmpty()
+        }
+        val first = compose.onNodeWithText("Existing paragraph")
+        val tail = compose.onNodeWithText(paragraph)
+        val layouts = mutableListOf<TextLayoutResult>()
+        tail.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        val layout = layouts.single()
+        assertTrue("Exercise real wrapping inside the same paragraph", layout.lineCount > 1)
+        val lastTop = layout.getLineTop(layout.lineCount - 1).toInt()
+        val beforeFirst = first.captureToImage().toPixelMap()
+        val beforeTail = tail.captureToImage().toPixelMap()
+        compose.mainClock.advanceTimeBy(680)
+        val afterFirst = first.captureToImage().toPixelMap()
+        val afterTail = tail.captureToImage().toPixelMap()
+        for (y in 0 until beforeFirst.height) for (x in 0 until beforeFirst.width) {
+            assertEquals("Sealed paragraph changed", beforeFirst[x, y], afterFirst[x, y])
+        }
+        var lastLineChanged = false
+        for (y in 0 until beforeTail.height) for (x in 0 until beforeTail.width) {
+            if (y < lastTop) assertEquals("Earlier visual line changed", beforeTail[x, y], afterTail[x, y])
+            else if (beforeTail[x, y] != afterTail[x, y]) lastLineChanged = true
+        }
+        assertTrue("No change was visible in the newest line", lastLineChanged)
+        end.complete(Unit)
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            completed == listOf(source)
+        }
+        val finalTail = tail.captureToImage().toPixelMap()
+        compose.mainClock.advanceTimeBy(680)
+        val laterTail = tail.captureToImage().toPixelMap()
+        for (y in 0 until finalTail.height) for (x in 0 until finalTail.width) {
+            assertEquals("Completed paragraph kept animating", finalTail[x, y], laterTail[x, y])
+        }
     }
 }
