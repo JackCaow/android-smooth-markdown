@@ -41,6 +41,12 @@ fun MarkdownScreen(content: String) {
 
 Your app must enable Jetpack Compose and resolve the Android/Kotlin plugins and repositories required by this module. This repository's [Gradle files](../build.gradle.kts) show a working toolchain; the included `app` module is a runnable example. The library requires Android API 24 or newer.
 
+To highlight the latest visual line while a reply is streaming, wrap the reader in
+`MarkdownStreamingTailShimmer { StreamMarkdown(prefixes = prefixes) }`. The sweep
+uses the current paragraph or heading's text layout, including native wrapping in
+lists and quotes. Static content, completed flows, and non-prose blocks render
+normally. The system animator duration scale controls the sweep.
+
 ### Cross-platform API mapping
 
 | Intent | Flutter | Android Compose | iOS SwiftUI |
