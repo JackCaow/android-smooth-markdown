@@ -129,8 +129,8 @@ class StreamingMarkdownBackgroundUiTest {
     }
 
     @Test fun shimmerDrawsOnlyTheLastWrappedLineAndStopsAtCompletion() {
-        val source = "Existing paragraph\n\nThe flowing output wraps across multiple lines."
         val paragraph = "The flowing output wraps across multiple lines."
+        val source = "Existing paragraph\n\n$paragraph"
         val suffix = " The next chunk reaches a new visual line with enough words to wrap."
         val grow = CompletableDeferred<Unit>()
         val end = CompletableDeferred<Unit>()
@@ -165,8 +165,10 @@ class StreamingMarkdownBackgroundUiTest {
         val lastLine = layout.lineCount - 1
         val lastTop = layout.getLineTop(lastLine).toInt()
         val lastEnd = layout.getLineEnd(lastLine, visibleEnd = true)
-        val firstGlyph = layout.getBoundingBox((layout.getLineStart(lastLine) until lastEnd).first { !paragraph[it].isWhitespace() })
-        val lastGlyph = layout.getBoundingBox(lastEnd - 1)
+        val letters = (layout.getLineStart(lastLine) until lastEnd).filter { paragraph[it].isLetter() }
+        assertTrue("The final line must have two letter glyphs to compare", letters.size >= 2)
+        val firstGlyph = layout.getBoundingBox(letters.first())
+        val lastGlyph = layout.getBoundingBox(letters.last())
         compose.mainClock.advanceTimeBy(224)
         val beforeFirst = first.captureToImage().toPixelMap()
         val beforeTail = tail.captureToImage().toPixelMap()
@@ -276,15 +278,16 @@ class StreamingMarkdownBackgroundUiTest {
 
     private fun darkInkAt(active: PixelMap, settled: PixelMap, glyph: Rect): Float {
         var ink = 0f
-        var count = 0
+        var settledInk = 0f
         for (y in glyph.top.toInt().coerceAtLeast(0) until glyph.bottom.toInt().coerceAtMost(settled.height)) {
             for (x in glyph.left.toInt().coerceAtLeast(0) until glyph.right.toInt().coerceAtMost(settled.width)) {
-                if (settled[x, y].red > 0.2f) continue
+                val reference = 1f - settled[x, y].red
+                if (reference < 0.02f) continue
                 ink += 1f - active[x, y].red
-                count++
+                settledInk += reference
             }
         }
-        assertTrue("The glyph must contain measurable ink", count > 0)
-        return ink / count
+        assertTrue("The glyph at $glyph must contain measurable ink", settledInk > 0f)
+        return ink / settledInk
     }
 }
