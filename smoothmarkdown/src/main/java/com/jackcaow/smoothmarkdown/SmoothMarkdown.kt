@@ -960,7 +960,7 @@ private fun MarkdownTextContent(text: AnnotatedString, style: androidx.compose.u
     val selectionHighlight = readerSelectionHighlight(selectionKey)
     val base = Modifier.fillMaxWidth().padding(bottom = bottomPadding ?: sheet.blockSpacing).then(modifier)
         .then(enhancedLinkDecoration(text, layout)).then(tracking).then(selectionHighlight)
-        .then(streamingTailShimmer(shimmer, foreground) { layout.value })
+        .then(streamingTailShimmer(shimmer) { layout.value })
     Text(
         text = text,
         style = style.copy(color = foreground, textAlign = textAlign ?: style.textAlign),
@@ -1187,7 +1187,7 @@ private fun MarkdownInlineTextContent(
                 style = style.copy(color = foreground, textAlign = textAlign ?: style.textAlign),
                 modifier = Modifier.fillMaxWidth().padding(bottom = bottomPadding ?: sheet.blockSpacing).then(modifier)
                     .then(enhancedLinkDecoration(render.text, layout)).then(tracking).then(selectionHighlight)
-                    .then(streamingTailShimmer(shimmer, foreground) { layout.value })
+                    .then(streamingTailShimmer(shimmer) { layout.value })
                     .semantics { customActions = actions }.pointerInput(render.text, onPlainTextTap, onLinkClick, onMentionClick, onHashtagClick, onWikilinkClick) {
                     detectTapGestures { position ->
                         layout.value?.getOffsetForPosition(position)?.let { offset ->

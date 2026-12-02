@@ -274,6 +274,8 @@ private fun StreamMarkdownContent(
         }
     }
     val activeError = snapshot.error ?: parseError
+    val reveal = if (LocalMarkdownStreamingTailShimmer.current && activeError == null)
+        rememberStreamingGlyphReveal(streamIdentity) else null
     when {
         activeError != null && errorContent != null -> errorContent(activeError)
         !snapshot.hasReceivedData && !snapshot.complete && loadingContent != null -> loadingContent()
@@ -288,8 +290,8 @@ private fun StreamMarkdownContent(
             val publishedVersion = if (!eligible && snapshot.error == null) request.version else currentReady?.first?.version ?: 0
             CompositionLocalProvider(
                 LocalStreamingMarkdownDocument provides document,
-                LocalMarkdownStreamingTailShimmer provides
-                    (LocalMarkdownStreamingTailShimmer.current && !snapshot.complete && activeError == null),
+                LocalMarkdownStreamingTailShimmer provides (reveal != null),
+                LocalStreamingGlyphReveal provides reveal,
             ) {
                 SmoothMarkdown(document.source, modifier, onLinkClick, onImageClick, enableHtml,
                     codeBlockOptions = codeBlockOptions, codeBlockBuilder = codeBlockBuilder,
