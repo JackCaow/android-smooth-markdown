@@ -40,6 +40,7 @@ fun MarkdownStreamingTailShimmer(content: @Composable () -> Unit) {
 
 internal val LocalMarkdownStreamingTailShimmer = compositionLocalOf { false }
 internal val LocalStreamingTailText = compositionLocalOf<Markup?> { null }
+@get:JvmSynthetic
 internal val LocalStreamingGlyphReveal = compositionLocalOf<StreamingGlyphReveal?> { null }
 private const val StreamingTailFadeMillis = 910
 private const val GlyphFadeMillis = 580
@@ -57,6 +58,7 @@ internal fun streamingTailText(node: Markup?): Markup? = when (node) {
 @Composable
 internal fun streamingTailShimmer(
     enabled: Boolean,
+    foreground: Color,
     layout: () -> TextLayoutResult?,
 ): Modifier {
     if (!enabled) return Modifier
@@ -66,6 +68,7 @@ internal fun streamingTailShimmer(
         ?: LocalReaderSelectionSourceOrder.current[tail]?.let { -it - 1 }
         ?: return Modifier
     val layerPaint = remember { Paint() }
+    val maskColor = foreground.copy(alpha = 1f)
     return Modifier.drawWithContent {
         val result = layout()
         if (result == null || !reveal.animationsEnabled) {
@@ -91,7 +94,7 @@ internal fun streamingTailShimmer(
             try {
                 this@drawWithContent.drawContent()
                 for (glyph in fading) {
-                    drawPath(glyph.path, Color.Black, alpha = 1f - glyph.opacityAt(now), blendMode = BlendMode.DstOut)
+                    drawPath(glyph.path, maskColor, alpha = 1f - glyph.opacityAt(now), blendMode = BlendMode.DstOut)
                 }
             } finally {
                 canvas.restore()
@@ -101,6 +104,7 @@ internal fun streamingTailShimmer(
 }
 
 // The publisher replaces mutable tail blocks. Their Compose keys cannot own the fade.
+@JvmSynthetic
 @Composable
 internal fun rememberStreamingGlyphReveal(streamIdentity: Any): StreamingGlyphReveal {
     val reveal = remember(streamIdentity) { StreamingGlyphReveal() }

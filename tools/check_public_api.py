@@ -16,6 +16,9 @@ classes = set()
 # Preserve historical public baseline classes; do not hide whole implementation packages.
 internal_parity_classes = {
     'com.jackcaow.smoothmarkdown.editor.EditorSearch',  # Kotlin-internal with a JVM-synthetic entry point.
+    'com.jackcaow.smoothmarkdown.FadingGlyph',
+    'com.jackcaow.smoothmarkdown.StreamingGlyphReveal',
+    'com.jackcaow.smoothmarkdown.StreamingGlyphReveal$GlyphStart',
     'com.jackcaow.smoothmarkdown.HtmlDetailsPostProcessor',
     'com.jackcaow.smoothmarkdown.HtmlDetailsPostProcessor$Match',
     'com.jackcaow.smoothmarkdown.InlineFormattingPluginsKt',  # Only private formattingMatch.
@@ -58,8 +61,10 @@ lines = [line.rstrip() for line in result.splitlines() if not line.startswith('C
 header = re.compile(r'^[^ ].*\b(?:class|interface) ([^\s<{]+)')
 
 def internal_adapter_method(owner, line):
-    # This explicitly internal Kotlin projection hook is hidden from Java by @JvmSynthetic.
-    # Exclude it only after checking its class-file flag below, like generated accessors.
+    # Explicit Kotlin-internal hooks are hidden from Java by @JvmSynthetic.
+    # Exclude them only after checking their class-file flags below.
+    if owner == 'com.jackcaow.smoothmarkdown.StreamingTailShimmerKt':
+        return bool(re.search(r'\b(?:getLocalStreamingGlyphReveal|rememberStreamingGlyphReveal)\(', line))
     return owner == 'com.jackcaow.smoothmarkdown.NativeMarkdownParser' and bool(
         re.search(r'\bconvertTree\$smoothmarkdown\(', line))
 
@@ -75,18 +80,6 @@ for line in lines:
         candidates.add(current_class)
 
 synthetic_classes = set()
-# Precisely named Kotlin-internal/private additions reviewed against source declarations.
-# Preserve historical public baseline classes; do not hide whole implementation packages.
-internal_parity_classes = {
-    'com.jackcaow.smoothmarkdown.editor.EditorSearch',  # Kotlin-internal with a JVM-synthetic entry point.
-    'com.jackcaow.smoothmarkdown.HtmlDetailsPostProcessor',
-    'com.jackcaow.smoothmarkdown.HtmlDetailsPostProcessor$Match',
-    'com.jackcaow.smoothmarkdown.InlineFormattingPluginsKt',  # Only private formattingMatch.
-    'com.jackcaow.smoothmarkdown.mermaid.MermaidNativeTreeParser',
-    'com.jackcaow.smoothmarkdown.mermaid.MermaidNativeTreeParser$TreeNode',
-    'com.jackcaow.smoothmarkdown.mermaid.MermaidGitViewKt',
-    'com.jackcaow.smoothmarkdown.mermaid.MermaidViewportKt',
-}
 synthetic_accessors = set()
 if candidates:
     verbose = subprocess.check_output(['javap', '-v', '-p', '-classpath', ':'.join(map(str, jars)), *sorted(candidates)], text=True)
