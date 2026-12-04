@@ -11,17 +11,26 @@ object NativeMarkdownInlineParser {
 
     fun parse(source: String, offset: Int, references: Map<String, NativeMarkdownReference>, enableGFM: Boolean,
               trimTrailingWhitespace: Boolean = false, trimLeadingWhitespace: Boolean = false,
-              customInline: ((source: String, index: Int, absoluteOffset: Int) -> NativeCustomInlineMatch?)? = null): List<NativeMarkdownNode> {
+              customInline: ((source: String, index: Int, absoluteOffset: Int) -> NativeCustomInlineMatch?)? = null): List<NativeMarkdownNode> =
+        parse(source, offset, references, enableGFM, trimTrailingWhitespace, trimLeadingWhitespace,
+            customInline, allowBareAutolinks = true)
+
+    private fun parse(source: String, offset: Int, references: Map<String, NativeMarkdownReference>, enableGFM: Boolean,
+                      trimTrailingWhitespace: Boolean = false, trimLeadingWhitespace: Boolean = false,
+                      customInline: ((source: String, index: Int, absoluteOffset: Int) -> NativeCustomInlineMatch?)?,
+                      allowBareAutolinks: Boolean): List<NativeMarkdownNode> {
         val result = mutableListOf<NativeMarkdownNode>(); var index = 0; var plainStart = 0
         fun ending(c: Char) = c == '\n' || c == '\r'
         fun horizontal(c: Char) = c == ' ' || c == '\t'
         fun endOfLine(at: Int) = if (source[at] == '\r' && source.getOrNull(at + 1) == '\n') at + 2 else at + 1
         if (trimLeadingWhitespace) { while (index < source.length && horizontal(source[index])) index++; plainStart = index }
         fun append(kind: NativeMarkdownNode.Kind, start: Int, end: Int, contentStart: Int? = null, contentEnd: Int? = null,
-                   parseContent: Boolean = true, destination: String = "", title: String? = null, label: String = "") {
-            val children = if (contentStart != null && contentEnd != null) {
+                   parseContent: Boolean = true, destination: String = "", title: String? = null, label: String = "",
+                   parsedChildren: List<NativeMarkdownNode>? = null) {
+            val children = parsedChildren ?: if (contentStart != null && contentEnd != null) {
                 val content = source.substring(contentStart, contentEnd)
-                if (parseContent) parse(content, offset + contentStart, references, enableGFM, customInline = customInline)
+                if (parseContent) parse(content, offset + contentStart, references, enableGFM,
+                    customInline = customInline, allowBareAutolinks = allowBareAutolinks)
                 else listOf(NativeMarkdownNode(NativeMarkdownNode.Kind.TEXT, content, SourceRange(offset + contentStart, content.length), literalText = content))
             } else emptyList()
             result.add(NativeMarkdownNode(kind, source.substring(start, end), SourceRange(offset + start, end - start), children, destination = destination, title = title, label = label))
@@ -164,7 +173,7 @@ object NativeMarkdownInlineParser {
                     if (length != null) { flush(index); append(NativeMarkdownNode.Kind.INLINE_HTML, index, index + length); index += length; plainStart = index; continue }
                 }
             }
-            if (enableGFM && (index == 0 || source[index - 1].isWhitespace() || source[index - 1] in "*_~(")) {
+            if (enableGFM && allowBareAutolinks && (index == 0 || source[index - 1].isWhitespace() || source[index - 1] in "*_~(")) {
                 val bare = bareAutolink(source, index)
                 if (bare != null) { flush(index); append(NativeMarkdownNode.Kind.LINK, index, bare.first, index, bare.first, false, bare.second); index = bare.first; plainStart = index; continue }
             }
@@ -194,11 +203,17 @@ object NativeMarkdownInlineParser {
                         } else {
                             val match = references[normalizeReference(label)]; destination = match?.destination; title = match?.title
                         }
-                        val children = parse(label, offset + open + 1, references, enableGFM, customInline = customInline)
-                        fun containsLink(node: NativeMarkdownNode): Boolean = node.kind == NativeMarkdownNode.Kind.LINK || node.children.any(::containsLink)
-                        if (destination != null && (image || children.none(::containsLink))) {
-                            flush(index); append(if (image) NativeMarkdownNode.Kind.IMAGE else NativeMarkdownNode.Kind.LINK, index, end, open + 1, close, destination = destination, title = title)
-                            index = end; plainStart = index; continue
+                        if (destination != null) {
+                            val children = parse(label, offset + open + 1, references, enableGFM,
+                                customInline = customInline, allowBareAutolinks = allowBareAutolinks && image)
+                            fun containsLink(node: NativeMarkdownNode): Boolean =
+                                node.kind == NativeMarkdownNode.Kind.LINK || node.children.any(::containsLink)
+                            if (image || children.none(::containsLink)) {
+                                flush(index)
+                                append(if (image) NativeMarkdownNode.Kind.IMAGE else NativeMarkdownNode.Kind.LINK,
+                                    index, end, destination = destination, title = title, parsedChildren = children)
+                                index = end; plainStart = index; continue
+                            }
                         }
                     }
                 }
