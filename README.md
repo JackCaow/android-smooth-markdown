@@ -30,9 +30,11 @@ Version `0.6.3` keeps the streaming fade continuous across Markdown updates. New
 
 Version `0.6.4` renders an explicit Markdown link with a URL label once and retains its target and source.
 
-### Install 0.6.4
+Version `0.6.5` fixes a table rendering crash when cells contain inline widgets such as math. Table rows measure their cell content at the column width, then draw the grid at the measured row height.
 
-The `0.6.4` reader requires Android API 24+, **compileSdk 35 or newer**, AGP 8.6.0+, Jetpack Compose Foundation 1.6.8+, and Java 17. Kotlin 1.9.22 and 2.1.20 consumers have been verified. Match the Compose compiler to your application's Kotlin version. Add the public JitPack Maven repository to your app project's `settings.gradle.kts`:
+### Install 0.6.5
+
+The `0.6.5` reader requires Android API 24+, **compileSdk 35 or newer**, AGP 8.6.0+, Jetpack Compose Foundation 1.6.8+, and Java 17. Kotlin 1.9.22 and 2.1.20 consumers have been verified. Match the Compose compiler to your application's Kotlin version. Add the public JitPack Maven repository to your app project's `settings.gradle.kts`:
 
 ```kotlin
 dependencyResolutionManagement {
@@ -51,7 +53,7 @@ In your app module's `build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation("com.github.JackCaow.android-smooth-markdown:smoothmarkdown:0.6.4")
+    implementation("com.github.JackCaow.android-smooth-markdown:smoothmarkdown:0.6.5")
 }
 ```
 
@@ -63,7 +65,7 @@ For a JVM application without Android or Compose, use the same JitPack repositor
 
 ```kotlin
 dependencies {
-    implementation("com.github.JackCaow.android-smooth-markdown:smoothmarkdown-core:0.6.4")
+    implementation("com.github.JackCaow.android-smooth-markdown:smoothmarkdown-core:0.6.5")
 }
 ```
 
@@ -78,9 +80,9 @@ Core needs Java 17 and Kotlin's standard library. Its JVM fallback works without
 
 `0.3.0` remains a failed JitPack build tag; `0.3.1` fixes the build environment without replacing that tag.
 
-These are the individual-module coordinates for the `0.6.4` release; see [JitPack's multi-module guide](https://docs.jitpack.io/building/#multi-module-projects) and the [release page](https://github.com/JackCaow/android-smooth-markdown/releases). The old `com.github.JackCaow:android-smooth-markdown:0.2.0` coordinate identifies the previous single-module AAR.
+These are the individual-module coordinates for the `0.6.5` release; see [JitPack's multi-module guide](https://docs.jitpack.io/building/#multi-module-projects) and the [release page](https://github.com/JackCaow/android-smooth-markdown/releases). The old `com.github.JackCaow:android-smooth-markdown:0.2.0` coordinate identifies the previous single-module AAR.
 
-**Maven Central has not been published.** Its prepared coordinates are `io.github.jackcaow:smooth-markdown:0.6.4` and `io.github.jackcaow:smoothmarkdown-core:0.6.4`; use the JitPack coordinates above until a Central release is announced. `google()` resolves Android framework dependencies; it does not host this library.
+**Maven Central has not been published.** Its prepared coordinates are `io.github.jackcaow:smooth-markdown:0.6.5` and `io.github.jackcaow:smoothmarkdown-core:0.6.5`; use the JitPack coordinates above until a Central release is announced. `google()` resolves Android framework dependencies; it does not host this library.
 
 For source integration, pin this repository to a reviewed commit, include both `:smoothmarkdown-core` and `:smoothmarkdown` in `settings.gradle.kts`, and depend on `project(":smoothmarkdown")`. Building these source modules also requires the [Rust/NDK toolchain](docs/rust-parser-build.md). The `app` module is only the Demo.
 

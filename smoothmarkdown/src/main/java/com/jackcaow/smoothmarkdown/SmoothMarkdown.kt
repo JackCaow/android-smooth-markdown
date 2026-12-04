@@ -15,7 +15,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1335,54 +1334,46 @@ private fun MarkdownTable(table: TableBlock, onLinkClick: (String) -> Unit, onIm
             rows.forEachIndexed { rowIndex, row ->
                 val cells = row.children().filterIsInstance<TableCell>().toList()
                 val rowIsHeader = cells.firstOrNull()?.isHeader == true
-                Row(Modifier.width(tableWidth).height(IntrinsicSize.Min)) {
-                    repeat(columns) { columnIndex ->
-                        val cell = cells.getOrNull(columnIndex)
-                        val cellAlignment = when (cell?.alignment) {
-                            TableCell.Alignment.CENTER -> Alignment.Center
-                            TableCell.Alignment.RIGHT -> Alignment.CenterEnd
-                            else -> Alignment.CenterStart
+                val background = sheet.tableHeaderBackgroundColor.takeIf { rowIsHeader }
+                Box(Modifier.width(tableWidth).then(background?.let { Modifier.background(it) } ?: Modifier)) {
+                    // Match the content row after measurement. Inline widgets may use subcomposition.
+                    Row(Modifier.matchParentSize()) {
+                        repeat(columns) { columnIndex ->
+                            val edges = tableCellBorderEdges(border, rowIndex, rows.size, columnIndex, columns)
+                            Spacer(Modifier.weight(1f).fillMaxHeight().drawTableCellBorder(edges))
                         }
-                        val cellTextAlign = when (cell?.alignment) {
-                            TableCell.Alignment.CENTER -> TextAlign.Center
-                            TableCell.Alignment.RIGHT -> TextAlign.Right
-                            else -> TextAlign.Left
-                        }
-                        val style = if (cell?.isHeader == true) sheet.tableHeaderStyle ?: MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
-                        else sheet.tableCellStyle ?: MaterialTheme.typography.bodyMedium
-                        val edges = tableCellBorderEdges(border, rowIndex, rows.size, columnIndex, columns)
-                        Box(Modifier.weight(1f).fillMaxHeight()
-                            .then(if (rowIsHeader) sheet.tableHeaderBackgroundColor?.let { Modifier.background(it) } ?: Modifier else Modifier)
-                            .drawBehind {
-                                fun drawEdge(side: MarkdownTableBorderSide?, x: Float, y: Float, width: Float, height: Float) {
-                                    if (side == null || side.width.value == 0f) return
-                                    drawRect(side.color, topLeft = Offset(x, y), size = Size(width, height))
-                                }
-                                edges.top?.let { drawEdge(it, 0f, 0f, size.width, it.width.toPx().coerceAtMost(size.height)) }
-                                edges.right?.let {
-                                    val stroke = it.width.toPx().coerceAtMost(size.width)
-                                    drawEdge(it, size.width - stroke, 0f, stroke, size.height)
-                                }
-                                edges.bottom?.let {
-                                    val stroke = it.width.toPx().coerceAtMost(size.height)
-                                    drawEdge(it, 0f, size.height - stroke, size.width, stroke)
-                                }
-                                edges.left?.let { drawEdge(it, 0f, 0f, it.width.toPx().coerceAtMost(size.width), size.height) }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        repeat(columns) { columnIndex ->
+                            val cell = cells.getOrNull(columnIndex)
+                            val cellAlignment = when (cell?.alignment) {
+                                TableCell.Alignment.CENTER -> Alignment.Center
+                                TableCell.Alignment.RIGHT -> Alignment.CenterEnd
+                                else -> Alignment.CenterStart
                             }
-                            .padding(sheet.tableCellPadding).semantics(mergeDescendants = true) {
-                                collectionItemInfo = CollectionItemInfo(rowIndex, 1, columnIndex, 1)
-                                if (cell?.isHeader == true) heading()
-                            }, contentAlignment = cellAlignment) {
-                            if (cell != null) {
-                                val sourceIndex = LocalReaderSelectionSourceOrder.current[cell]
-                                val cellOrder = ReaderSelectionOrder(listOf(sourceIndex ?: Int.MAX_VALUE))
-                                CompositionLocalProvider(LocalReaderSelectionOrder provides cellOrder) {
-                                    MarkdownInlineText(
-                                        inlineRender(cell, enableHtml, sheet, LocalParserPlugins.current, LocalMarkdownBuilders.current),
-                                        style, onLinkClick, onImageClick,
-                                        textAlign = cellTextAlign,
-                                        bottomPadding = 0.dp,
-                                    )
+                            val cellTextAlign = when (cell?.alignment) {
+                                TableCell.Alignment.CENTER -> TextAlign.Center
+                                TableCell.Alignment.RIGHT -> TextAlign.Right
+                                else -> TextAlign.Left
+                            }
+                            val style = if (cell?.isHeader == true) sheet.tableHeaderStyle ?: MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                            else sheet.tableCellStyle ?: MaterialTheme.typography.bodyMedium
+                            Box(Modifier.weight(1f)
+                                .padding(sheet.tableCellPadding).semantics(mergeDescendants = true) {
+                                    collectionItemInfo = CollectionItemInfo(rowIndex, 1, columnIndex, 1)
+                                    if (cell?.isHeader == true) heading()
+                                }, contentAlignment = cellAlignment) {
+                                if (cell != null) {
+                                    val sourceIndex = LocalReaderSelectionSourceOrder.current[cell]
+                                    val cellOrder = ReaderSelectionOrder(listOf(sourceIndex ?: Int.MAX_VALUE))
+                                    CompositionLocalProvider(LocalReaderSelectionOrder provides cellOrder) {
+                                        MarkdownInlineText(
+                                            inlineRender(cell, enableHtml, sheet, LocalParserPlugins.current, LocalMarkdownBuilders.current),
+                                            style, onLinkClick, onImageClick,
+                                            textAlign = cellTextAlign,
+                                            bottomPadding = 0.dp,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1390,6 +1381,23 @@ private fun MarkdownTable(table: TableBlock, onLinkClick: (String) -> Unit, onIm
                 }
             }
         }
+    }
+}
+
+private fun Modifier.drawTableCellBorder(edges: MarkdownTableBorder): Modifier = drawBehind {
+    edges.top?.let {
+        drawRect(it.color, size = Size(size.width, it.width.toPx().coerceAtMost(size.height)))
+    }
+    edges.right?.let {
+        val stroke = it.width.toPx().coerceAtMost(size.width)
+        drawRect(it.color, topLeft = Offset(size.width - stroke, 0f), size = Size(stroke, size.height))
+    }
+    edges.bottom?.let {
+        val stroke = it.width.toPx().coerceAtMost(size.height)
+        drawRect(it.color, topLeft = Offset(0f, size.height - stroke), size = Size(size.width, stroke))
+    }
+    edges.left?.let {
+        drawRect(it.color, size = Size(it.width.toPx().coerceAtMost(size.width), size.height))
     }
 }
 

@@ -49,7 +49,11 @@ class MarkdownBuilderContext internal constructor(
         }
     }
 
-    /** Renders the node's inline descendants together, retaining registered inline builders. */
+    /**
+     * Renders the node's inline descendants together, retaining registered inline builders.
+     * Inline widgets can subcompose. Use ordinary constraints in custom containers and avoid
+     * `IntrinsicSize` modifiers on their ancestors.
+     */
     @Composable fun renderInlineChildren(node: Node, style: TextStyle? = null) =
         inlineChildRenderer(node, style)
 }
