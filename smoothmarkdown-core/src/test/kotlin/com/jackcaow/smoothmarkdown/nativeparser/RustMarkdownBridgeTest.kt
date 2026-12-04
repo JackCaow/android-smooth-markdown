@@ -6,6 +6,25 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 
 class RustMarkdownBridgeTest {
+    @Test fun explicitUrlLabelIsRenderedOnceByNativeAndFallbackParsers() {
+        val url = "https://example.test/mr/2437"
+        val linkSource = "[$url]($url)"
+        val source = "😀 $linkSource review this MR"
+        val native = NativeMarkdownASTParser().parse(source).children.single().children
+        val fallback = NativeMarkdownInlineParser.parse(source, 0, emptyMap(), enableGFM = true)
+
+        for (nodes in listOf(native, fallback)) {
+            val link = nodes.single { it.kind == NativeMarkdownNode.Kind.LINK }
+            assertEquals(url, link.destination)
+            assertEquals(linkSource, link.source)
+            assertEquals(linkSource, source.substring(link.sourceRange.offset, link.sourceRange.end))
+            assertEquals("😀 $url review this MR", nodes.joinToString("") { node ->
+                if (node === link) node.children.joinToString("") { it.semanticText.orEmpty() }
+                else node.semanticText.orEmpty()
+            })
+        }
+    }
+
     @Test fun nativeParserActuallyRunsAndKeepsUnicodeSourceRanges() {
         if (System.getProperty("smoothmarkdown.rust.required") == "true") assertTrue("Rust backend is required", RustMarkdownBridge.available)
         assumeTrue("Native library is optional for source-only checkouts", RustMarkdownBridge.available)
